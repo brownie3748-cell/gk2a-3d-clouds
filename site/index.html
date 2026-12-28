@@ -1694,10 +1694,13 @@ function setFrames() {
   bar.k = ''; ui(); if (ready && was && FR[0].ms > was.ms) { if (S.auto) fresh(); else say(`New clouds are in: ${FR[0].k.hm}`); }
 }
 function fresh() { if (!document.hidden && ready && S.auto && !TM.on && FR[0] && S.fr.t !== FR[0].t) pick(FR[0], `New clouds: ${FR[0].k.hm}`); }
+const setLive = (d, url) => { const l = Object.entries(d && d.f && typeof d.f === 'object' ? d.f : {}).filter(([t, i]) => okT(t) && typeof i === 'string' && /^[\w-]{4,200}$/.test(i)).map(([t, i]) => frame(t, url(i))); if (l.length) { LV = l; setFrames(); } return l.length; };
+let webAt = '', webLive = false;      // outside claude.ai (GitHub Pages) the list is a file beside the page, renewed by .github/workflows/pages.yml
+async function liveWeb() { try { const q = await fetch('live/clouds.json', { cache: 'no-store' }); if (!q.ok) return; const d = await q.json(); if (d.updated !== webAt && setLive(d, i => `live/${i}.json`)) { webAt = d.updated; webLive = true; } } catch (e) { } }
 async function live() {      // the list of frames is kept up to date outside the page; without it the saved clouds stay
   try {
-    const db = self.claude && self.claude.use ? await self.claude.use('db') : null; if (!db) return liveNow();
-    db.doc('live/clouds').onSnapshot(q => { const d = q.exists ? q.data() : null, l = Object.entries(d && d.f && typeof d.f === 'object' ? d.f : {}).filter(([t, i]) => okT(t) && typeof i === 'string' && /^[\w-]{4,200}$/.test(i)).map(([t, i]) => frame(t, '/_blob/' + i)); if (l.length) { LV = l; setFrames(); } liveNow(); }, () => liveNow());
+    const db = self.claude && self.claude.use ? await self.claude.use('db') : null; if (!db) { await liveWeb(); liveNow(); if (webLive) { setInterval(() => { if (!document.hidden) liveWeb(); }, 600000); document.addEventListener('visibilitychange', () => { if (!document.hidden) liveWeb(); }); } return; }
+    db.doc('live/clouds').onSnapshot(q => { setLive(q.exists ? q.data() : null, i => '/_blob/' + i); liveNow(); }, () => liveNow());
   } catch (e) { liveNow(); }
 }
 let busyPick = false;

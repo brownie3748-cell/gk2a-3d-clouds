@@ -41,6 +41,11 @@ Main objects: `S` = camera and state (`x`, `y` in map km, `z` = height in km, `y
 - With no graphics card use Chrome with `--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`; allow a few minutes for the start.
 - The page is ready when `<html>` has the class `on`. In the console, `go(x, y)` moves the camera, then set `S.z`, `S.yaw`, `S.pitch` and call `wake()`.
 
-## Published page
+## Live clouds: two ways
+
+- On claude.ai: from the page's database, `live()` in `ui.js`.
+- Elsewhere: from `live/clouds.json` beside the page, `liveWeb()` in `ui.js`. `tools/update_live.py` renews it, `tools/make_pages.py` puts the site together, `.github/workflows/pages.yml` runs both. The images are kept in the branch `live`, always one commit: do not edit or merge it. The job may use 30 MB of KMA data a day; together with claude.ai the limit is 0.1 GB. The key is the secret `KMA_KEY`: never print it.
+
+## Published page on claude.ai
 
 It is a claude.ai artifact, and only Claude in the owner's account can update it: files of `site/` are uploaded there. Limits: 512 files and 256 MiB for one version, outside map tiles and geolocation are blocked. A scheduled task in that account runs `gk2a_live.py` and **checks its SHA-256 first**, so a change of `site/pipeline/` stops live updates until the owner has the task updated as well.

@@ -9,7 +9,15 @@ python3 serve.py        # then open http://127.0.0.1:8000
 python3 build.py        # after every change in src/
 ```
 
-The page needs a browser with WebGL2. The local copy shows the saved clouds of 22 and 23 December 2026: live clouds come from the claude.ai database of the published page.
+The page needs a browser with WebGL2. The local copy shows the saved clouds of 22 and 23 December 2026.
+
+## On the web (GitHub Pages)
+
+`.github/workflows/pages.yml` puts the page online and adds new clouds every two hours. It does nothing until Pages is on:
+
+1. Settings > Pages > Source: **GitHub Actions**. With a free account the repository must be public.
+2. Optional: Settings > Secrets and variables > Actions > New repository secret, name `KMA_KEY`, value: the KMA API Hub key. It adds station cloud base and visibility. Without it the clouds still come, from airports only.
+3. Actions > Viewer on GitHub Pages > Run workflow.
 
 ## Folders
 
