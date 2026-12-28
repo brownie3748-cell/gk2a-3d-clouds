@@ -1,4 +1,4 @@
-# The viewer on GitHub Pages, with new GK2A clouds every two hours.
+# The viewer on GitHub Pages, with new GK2A clouds every hour.
 # It does nothing until Pages is switched on: Settings > Pages > Source > GitHub Actions.
 # Optional secret KMA_KEY (Settings > Secrets and variables > Actions): the KMA API Hub key, for station cloud base and visibility.
 name: Viewer on GitHub Pages
@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '23 */2 * * *'
+    - cron: '23 * * * *'
   workflow_dispatch:
 permissions:
   contents: write      # keeps the newest clouds in the branch "live"
@@ -28,7 +28,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null)" = workflow ]; then echo "yes=true" >> "$GITHUB_OUTPUT"
+          a=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>&1) || true
+          echo "Pages: $a"
+          if [ "$a" = workflow ] || { [ "$GITHUB_EVENT_NAME" != schedule ] && [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = false ]; }; then echo "yes=true" >> "$GITHUB_OUTPUT"
           else echo "::notice::GitHub Pages is off, so there is nothing to do. Settings > Pages > Source > GitHub Actions switches it on."; fi
       - uses: actions/checkout@v7
         if: steps.on.outputs.yes
