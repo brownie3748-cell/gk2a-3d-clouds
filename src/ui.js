@@ -189,10 +189,10 @@ function setLevel(n) { level = want = n; const l = LEVELS[n]; Object.assign(Q, {
 function wake() { idle = 0; if (!running && ready && !document.hidden) { running = true; lastT = 0; requestAnimationFrame(loop); } }
 function loop(now) {
   if (document.hidden || !ready) { running = false; return; } const dt = lastT ? Math.min(.1, (now - lastT) / 1000) : .016, ms = lastT ? now - lastT : 16; lastT = now; if (want !== level) setLevel(want);
-  const sx = clamp(pad.x + (keys.r || 0) - (keys.l || 0), -1, 1), sy = clamp(pad.y + (keys.f || 0) - (keys.b || 0), -1, 1), sz = (keys.u || 0) - (keys.d || 0); if (!cmp) { if (TM.play) runTime(Math.min(ms, 600) / 1000); step(dt, sx, sy, sz); }
+  const sx = clamp(pad.x + (keys.r || 0) - (keys.l || 0), -1, 1), sy = clamp(pad.y + (keys.f || 0) - (keys.b || 0), -1, 1), sz = (keys.u || 0) - (keys.d || 0); if (!cmp) { if (TM.play) runTime(Math.min(ms, 600) / 1000); GPS.move = gpsStep(dt, !!(sx || sy)); step(dt, sx, sy, sz); }
   draw(cmp && G.real ? cmp.split : 0); if (!cmp) { follow(); hud(now); names(); dial(); }
   if (ms < 2500) { if (ms > 42) { slow += ms > 250 ? 5 : ms > 70 ? 2 : 1; fast = 0; } else { slow = Math.max(0, slow - .4); if (ms < 21) fast++; else fast = 0; } if (slow > 12 && level > 0) { want = level - 1; cap = Math.min(cap, want); slow = fast = 0; } else if (fast > 150 && level < cap) { want = level + 1; fast = 0; } }
-  idle = S.vx || S.vy || sx || sy || sz || S.fly || S.zt || TM.play || S.tgt != null || S.look != null || S.turn != null || touch.size ? 0 : idle + 1; if (idle > 44) { running = false; if (!cmp) { lastHud = 0; hud(now + 1e4); lastHud = 0; } return; } requestAnimationFrame(loop);
+  idle = S.vx || S.vy || sx || sy || sz || S.fly || S.zt || GPS.move || TM.play || S.tgt != null || S.look != null || S.turn != null || touch.size ? 0 : idle + 1; if (idle > 44) { running = false; if (!cmp) { lastHud = 0; hud(now + 1e4); lastHud = 0; } return; } requestAnimationFrame(loop);
 }
 document.addEventListener('visibilitychange', () => { wake(); fresh(); }); new ResizeObserver(() => { mapDraw(); if (ready) { sizes(); draw(cmp && G.real ? cmp.split : 0); wake(); } }).observe(win); new ResizeObserver(mapDraw).observe(mapB);
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); ready = false; root.classList.remove('on'); $('loadT').textContent = 'The view was paused to save memory. Reload to see it again.'; });

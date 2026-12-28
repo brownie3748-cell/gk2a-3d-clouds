@@ -22,9 +22,10 @@
 | `unjeong.js` | Detailed model of Unjeong town |
 | `ui.js` | Panels, times, live updates, comparison with the photo |
 | `maps.js` | Map types and place search |
+| `gps.js` | Follow my location (hidden on claude.ai, which blocks it) |
 | `start.js` | Start of the page |
 
-The files share one global scope. `ui.js`, `maps.js` and `start.js` must stay in one script tag. In GLSL, names starting with `gl_` are reserved: a compile error leaves the page on its loading screen.
+The files share one global scope. `ui.js`, `maps.js`, `gps.js` and `start.js` must stay in one script tag. In GLSL, names starting with `gl_` are reserved: a compile error leaves the page on its loading screen.
 
 Main objects: `S` = camera and state (`x`, `y` in map km, `z` = height in km, `yaw`, `pitch`, `fov`), `LCC` = projection (`LCC.xy(lat, lon)`), `NS` = star mode, `MT` = map type, `M` = map view.
 
