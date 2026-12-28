@@ -1,0 +1,20 @@
+// my place: the page opens where this viewer last was, or at coordinates or a map link pasted under Places. The phone's own position is out of reach: claude.ai blocks location for pages (Dec 2026)
+const inMap = (x, y) => x > MAPX + MARGIN && x < MAPX + MAPW - MARGIN && y < MAPY - MARGIN && y > MAPY - MAPH + MARGIN;
+function readSpot(s) {      // "37.713, 126.759", "37.713N 126.759E", 37°42'47"N 126°45'33"E, or a map link that holds them
+  s = s.replace(/%2C/gi, ',').replace(/%20|\+/g, ' '); const q = s.match(/(\d+)\s*[°도]\s*(\d+)\s*['′’분]\s*([\d.]+)?\D*?(\d+)\s*[°도]\s*(\d+)\s*['′’분]\s*([\d.]+)?/), n = q ? [+q[1] + q[2] / 60 + (q[3] || 0) / 3600, +q[4] + q[5] / 60 + (q[6] || 0) / 3600] : (s.match(/\d{2,3}\.\d+/g) || []).map(Number); 
+  for (let i = 0; i + 1 < n.length; i++) { let [a, b] = [n[i], n[i + 1]]; if (a > 100 && b < 60) [a, b] = [b, a]; if (a > 25 && a < 50 && b > 110 && b < 145) { const [x, y] = LCC.xy(a, b); if (inMap(x, y)) return [a, b]; } } return null;
+}
+let kind0 = 'sat'; try { kind0 = localStorage.getItem('mapkind') || 'sat'; } catch (e) { } setKind(kind0, 1);
+let spotWas = ''; const keepSpot = () => { if (!ready || S.fly || S.orb || cmp) return; const s = JSON.stringify([S.x, S.y, S.z, S.yaw, S.pitch].map(v => +v.toFixed(4))); if (s !== spotWas) try { localStorage.setItem('spot', spotWas = s); } catch (e) { } }; setInterval(keepSpot, 3000); addEventListener('pagehide', keepSpot);
+const lastSpot = () => { try { const v = JSON.parse(localStorage.getItem('spot')); return Array.isArray(v) && v.length === 5 && v.every(Number.isFinite) && inMap(v[0], v[1]) ? { x: v[0], y: v[1], z: clamp(v[2], 0, 100), yaw: v[3], pitch: clamp(v[4], -1.5, 1.5) } : null; } catch (e) { return null; } };
+async function start(keep) {
+  const note = n => { $('loadB').style.width = Math.min(98, n / 36000) + '%'; };
+  try {
+    const was = lastSpot(); if (keep && keep.yaw != null) Object.assign(S, keep); else if (was) Object.assign(S, was); else { const [x, y] = LCC.xy(36.612, 127.500); Object.assign(S, { x, y, z: .65, pitch: -.06, yaw: 318 * D2R - LCC.ll(x, y)[2] }); } M.x = S.x; M.y = S.y; if (keep && keep.tm) { TM.on = true; TM.ms = keep.tm; } mapDraw(); sheet(WIDE.matches ? 'time' : ''); if (WIDE.matches) $('read').setAttribute('aria-expanded', true); setLevel(level); initGL(); live(); const base = loadBase(note);
+    PK = (await (await fetch(DATA + 'times.json')).json()).frames.map(f => frame(f.t, DATA + f.p)); await Promise.race([liveFirst, wait(2500)]); setFrames(); S.fr = keep && !keep.auto && FR.find(f => f.t === keep.t) || FR[0]; S.auto = S.fr === FR[0];
+    ui(); const t = loadTime(S.fr, note); await base; G = await t; photo(); ready = true; sizes();
+    place(S.x, S.y); ui(); win.classList.remove('off'); root.classList.add('on'); const vk = seeKm(S.x, S.y), clear = keep ? keep.haze === false : vk < 6; haze(!clear); say(WIDE.matches ? 'Tap the map to choose a point. Drag here to look around.' : 'Drag to look around. Tap Map to choose a place, or tap the picture to hide the buttons.', 8000); if (clear && !keep) wait(8600).then(() => { if (S.haze === false) say(`Shown in clear air. Real visibility is about ${kmT(vk)} now${rainAt(S.x, S.y).r > .1 ? ', in the rain' : ''}. Turn on Real haze under Layers to see it.`, 7000); }); running = true; requestAnimationFrame(loop); fresh(); wait(16500).then(() => { if (!LV.length && Date.now() - FR[0].ms > 108e5) say('Live updates are not available here. These are saved clouds.', 9000); });
+  } catch (e) { console.error(e); $('load').innerHTML = ''; const s = document.createElement('span'); s.textContent = /webgl|float/.test(e.message) ? 'This browser cannot draw the 3D view. Try the latest Chrome or Safari.' : 'The clouds did not load. Check the connection and reload.'; $('load').append(s); }
+}
+self.claude?.hot?.snapshot(() => { const s = cmp ? cmp.keep : S; return { haze: S.haze, tm: TM.on ? TM.ms : 0, t: S.fr && S.fr.t, auto: S.auto, x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch }; });
+if (self.claude?.hot?.ready) self.claude.hot.ready(start); else start(self.claude?.hot?.data);
