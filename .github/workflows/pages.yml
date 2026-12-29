@@ -52,6 +52,9 @@ jobs:
         run: |
           pip install -q numpy opencv-python-headless h5py pillow
           python3 tools/update_live.py --live live --cap-mb 30
+          if python3 -c "import datetime, json, pathlib; p = pathlib.Path('live/snow.json'); t = datetime.datetime.fromisoformat(json.loads(p.read_text())['updated'].replace('Z','+00:00')) if p.exists() else datetime.datetime(2000,1,1,tzinfo=datetime.timezone.utc); raise SystemExit(0 if (datetime.datetime.now(datetime.timezone.utc)-t).total_seconds() > 21600 else 1)"; then
+            python3 tools/update_snow.py --out live && echo "changed=true" >> "$GITHUB_OUTPUT" || true
+          fi
       - name: Keep them in the branch "live" (always a single commit)
         if: steps.clouds.outputs.changed == 'true'
         run: |
