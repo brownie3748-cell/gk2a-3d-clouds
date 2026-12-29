@@ -135,9 +135,31 @@ function pixels(im, w, h, r) { const c = document.createElement('canvas'); c.wid
 const half = (() => { const f = new Float32Array(1), u = new Uint32Array(f.buffer); return v => { f[0] = v; const x = u[0], e = (x >> 23 & 255) - 112, m = x >> 13 & 1023; return e <= 0 ? 0 : (x >> 16 & 0x8000) | e << 10 | m; }; })();
 function fieldTex(im, sc, x0, w, h) { const n = w * h, q = im ? pixels(im, w, h * 4, [x0, 0, w, h * 4]) : new Float32Array(n * 4).map((_, i) => [128, 128, 90, -15][i / n | 0]), fd = new Uint16Array(n * 4), F = new Float32Array(n * 4); for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) { const v = q[j * n + i] * sc[j]; F[i * 4 + j] = v; fd[i * 4 + j] = half(v); } return { F, w, h, fd }; }
 function stack(...c) { const a = c[0]; const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA16F, a.w, a.h, c.length); c.forEach((q, i) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, a.w, a.h, 1, gl.RGBA, gl.HALF_FLOAT, q.fd)); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v); return t; }
+function packSnow(t, rgbImg, snImg, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(rgbImg, 0, 0, w, h); const im = x.getImageData(0, 0, w, h), d = im.data, s = pixels(snImg, w, h);
+  for (let i = 0; i < s.length; i++) d[i * 4 + 3] = s[i] | 0;
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.generateMipmap(gl.TEXTURE_2D);
+  return s;
+}
+async function loadSnow(dir = DATA) {
+  if (!R.gndImg || !R.ogImg) return false;
+  try {
+    const [ks, ws, meta] = await Promise.all([
+      pic(dir + 'snow.webp'), pic(dir + 'o_snow.webp'),
+      fetch(dir + 'snow.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)
+    ]);
+    CPU.snow = packSnow(R.gnd, R.gndImg, ks, 1280, 1152); packSnow(R.og, R.ogImg, ws, 1240, 1200);
+    ks.close?.(); ws.close?.(); R.snowReady = 1; R.snowMeta = meta; still = 0; S.cut = 1;
+    if (window.wake) wake(); if (window.ui) ui(); return true;
+  } catch (e) { return false; }
+}
+const snowAt = (x, y) => CPU && CPU.snow ? samp(CPU.snow, 1280, 1152, x, y) / 255 : 0;
 async function loadBase(note) {
   const [gi, ti, og, ot, li, lo] = await Promise.all(['ground', 'terrain', 'o_ground', 'o_terrain', 'lights', 'o_lights'].map(n => pic(DATA + n + '.webp', note)));
-  R.gnd = colour(gi); R.dem = gray(ti); R.og = colour(og); R.od = gray(ot); R.nl = gray(li); R.onl = gray(lo); CPU = { dem: pixels(ti, 1280, 1152) };
+  R.gnd = colour(gi); R.dem = gray(ti); R.og = colour(og); R.od = gray(ot); R.nl = gray(li); R.onl = gray(lo); R.gndImg = gi; R.ogImg = og; R.snowReady = 0; CPU = { dem: pixels(ti, 1280, 1152), snow: null };
+  loadSnow(DATA);
   fetch(TILE + 'tiles.json').then(r => r.json()).then(j => { IDX = { near: j.near, mid: new Set(j.mid), far: new Set(j.far) }; if (window.wake) wake(); }).catch(() => { });
 }
 // haze at the valley floor (ln of 1/km), height of that floor, and how far the two estimates may be off: visibility as a factor (ln), cloud base in km. Older images only have airports
@@ -229,7 +251,8 @@ function draw(split = 0) {
   const dusk = LT.n ? 1 : .8 * (1 - sst(-2, 3, LT.el)), el = LT.tint.map(v => dusk / v / (S.ex || 4)), em = el.map((v, i) => v * [1, .66, .34][i] * (LT.n ? 1 : 1 - sst(-8.6, -4, LT.el))), ms = clock(), hr = (ms / 36e5 + 9) % 24, lit = dusk * lerp(LIT[hr | 0], LIT[((hr | 0) + 1) % 24], hr % 1);      // town lights keep their own colour and brightness at night
   const bm = bare ? { all: 1, dry: 1, T: 1, b: 9 } : beam(X, Y, S.at ? 99 : S.z, f); bm.shut = S.at ? 0 : sst(.7, 1, Math.max(nb.lo * (1 - sst(f[0], f[1], S.z)), nb.hi * (1 - sst(bm.b, f[2], S.z)))); const sky = `${bm.all.toFixed(2)} ${bm.shut.toFixed(2)} ${bm.T.toFixed(2)} ${bm.b.toFixed(1)}`, mo = moonAt(S.x, S.y, ms), su = sunAt(S.x, S.y, ms); LT.bm = bm; LT.shade = shade; if (S.z > 25) haze[3] = lerp(haze[3], .85, sst(25, 60, S.z));
   const ak = LT.n || S.at || bare ? 0 : Math.max(f[0] - S.z, 0) * sst(0, .3, f[0] - S.z) * sst(-1, 3, LT.el), ah = underDeck(X, Y, f[0], f[1] - f[0]);
-  const base = { 'uAh[0]': ah, uAk: [ak, LT.hz[0] + .0136], uCam: cam, uRE: [GE.r, GE.k], uSun: LT.sun, uHaze: haze, uHg: [LT.hz[2], S.haze === false ? 0 : 1], uDw: [LT.n || S.at ? 0 : (1 - sst(-1.8, 1.8, LT.el)) * (1 - sst(8, 30, S.z)), -LT.el], uBm: [bm.all, bm.shut, bm.b, bm.T], uDry: bm.dry, uAmbC: [.62, .84, 1.22], uT: R.tl.t[0], uSky: R.sky.t[0], uHz: hz, uGw: NS.on && NS.d && LT.n ? LT.tint.map(v => lerp(.22, 1, sst(.05, .35, S.fov)) / v / (S.ex || 4)) : [0, 0, 0], uFw: c.F, uRt: c.R, uUp: c.U, uTan: c.tan, uB: R.sh.t[0], uSh: LT.sh, uBC: LT.bc, uBS: LT.bs, uJ: aj, uNz: S.walk ? .00018 : clamp(agl * .12, .0008, 5), uPixS: 2 * c.tan[1] / H, uDem: R.dem, uOd: R.od, uG0: LVL[0].geo, uG1: LVL[1].geo, uW0: winU(LVL[0]), uW1: winU(LVL[1]), uW2: winU(LVL[2]), uEl: el, uLit: lit, uRk: [!S.at && !bare && wetNear(X, Y, Math.min(170, GE.r * dip(S.z) * 1.1 + 30) * (S.z > 12 ? 4 : 1)) ? S.haze === false ? .15 : 1 : 0, !S.at && S.radar !== false && S.radar3 !== false && !NS.on ? 1 : 0, 3.3, 2 * c.tan[1] / H], ...maps() };
+  const snOn = R.snowReady && S.snow !== false ? 1 : 0;
+  const base = { 'uAh[0]': ah, uAk: [ak, LT.hz[0] + .0136], uCam: cam, uRE: [GE.r, GE.k], uSun: LT.sun, uHaze: haze, uHg: [LT.hz[2], S.haze === false ? 0 : 1], uDw: [LT.n || S.at ? 0 : (1 - sst(-1.8, 1.8, LT.el)) * (1 - sst(8, 30, S.z)), -LT.el], uBm: [bm.all, bm.shut, bm.b, bm.T], uDry: bm.dry, uAmbC: [.62, .84, 1.22], uT: R.tl.t[0], uSky: R.sky.t[0], uHz: hz, uGw: NS.on && NS.d && LT.n ? LT.tint.map(v => lerp(.22, 1, sst(.05, .35, S.fov)) / v / (S.ex || 4)) : [0, 0, 0], uFw: c.F, uRt: c.R, uUp: c.U, uTan: c.tan, uB: R.sh.t[0], uSh: LT.sh, uBC: LT.bc, uBS: LT.bs, uJ: aj, uNz: S.walk ? .00018 : clamp(agl * .12, .0008, 5), uPixS: 2 * c.tan[1] / H, uDem: R.dem, uOd: R.od, uG0: LVL[0].geo, uG1: LVL[1].geo, uW0: winU(LVL[0]), uW1: winU(LVL[1]), uW2: winU(LVL[2]), uEl: el, uLit: lit, uSnow: snOn, uRk: [!S.at && !bare && wetNear(X, Y, Math.min(170, GE.r * dip(S.z) * 1.1 + 30) * (S.z > 12 ? 4 : 1)) ? S.haze === false ? .15 : 1 : 0, !S.at && S.radar !== false && S.radar3 !== false && !NS.on ? 1 : 0, 3.3, 2 * c.tan[1] / H], ...maps() };
   if (Math.abs(R.skyZ - S.z) > Math.max(.004, S.z * .004) || Math.abs(R.skyS - haze[3]) > .01 || Math.abs(R.skyM - LT.sun[2]) > .002 || R.skyB !== sky) { R.skyB = sky; pass(prog.sky, R.sky, { ...base, uM: R.ml.t[0] }, 160, 192); R.skyZ = S.z; R.skyS = haze[3]; R.skyM = LT.sun[2]; }
   if (LT.n && !NS.d) loadSky().then(wake).catch(() => { }); const nt = LT.n && NS.d && !S.at ? skyNow() : null;      // the real stars are fetched when the first night comes
   const corner = Math.abs(S.pitch) + Math.atan(c.tan[1]), span = corner > 1.15 ? 2 * Math.PI : Math.min(2 * Math.PI, 2 * Math.atan(c.tan[0] / Math.max(.2, Math.cos(corner))) + .25), ra = Math.max(.12, S.z * .25), rm = (GE.r * dip(S.z) * 1.12 + 140) * GE.k;
@@ -239,9 +262,9 @@ function draw(split = 0) {
   // buildings first, then the land behind and between them
   S.nbox = 0; if (towns) {
     const reach = boxReach(agl, boxLim), half = Math.min(span / 2, Math.PI), l = cellsFor(S.x, S.y, reach, half < 1.5 ? [Math.sin(c.az), Math.cos(c.az), Math.cos(half)] : null); let n = 0; for (const q of l) n += q[5]; const want_ = clamp(boxLim * Math.sqrt(Q.box / Math.max(n, 1)), .22, 1); if (Math.abs(want_ - boxLim) > .03) { boxLim = lerp(boxLim, want_, want_ < boxLim ? .6 : .15); still = 0; }
-    if (l.length) { gl.enable(gl.CULL_FACE); use(prog.box, { ...base, uRd: rd ? RD.tex : R.none, 'uRw[0]': rd ? rd['uRw[0]'] : new Float32Array(16), uShop: rd ? 1 : 0 }); const P = prog.box; gl.bindVertexArray(R.box); for (const q of l) { gl.uniform4f(P.u.uCell.l, q[1], q[2], q[3], reach[q[0]]); gl.uniform2f(P.u.uRel.l, q[1] - S.x, q[2] - S.y); gl.bindBuffer(gl.ARRAY_BUFFER, q[6]); gl.vertexAttribIPointer(0, 2, gl.UNSIGNED_INT, 8, q[4] * 8); gl.drawElementsInstanced(gl.TRIANGLES, 42, gl.UNSIGNED_BYTE, 0, q[5]); } gl.bindVertexArray(null); gl.disable(gl.CULL_FACE); S.nbox = n; }
+    if (l.length) { gl.enable(gl.CULL_FACE); use(prog.box, { ...base, uGnd: R.gnd, uRd: rd ? RD.tex : R.none, 'uRw[0]': rd ? rd['uRw[0]'] : new Float32Array(16), uShop: rd ? 1 : 0 }); const P = prog.box; gl.bindVertexArray(R.box); for (const q of l) { gl.uniform4f(P.u.uCell.l, q[1], q[2], q[3], reach[q[0]]); gl.uniform2f(P.u.uRel.l, q[1] - S.x, q[2] - S.y); gl.bindBuffer(gl.ARRAY_BUFFER, q[6]); gl.vertexAttribIPointer(0, 2, gl.UNSIGNED_INT, 8, q[4] * 8); gl.drawElementsInstanced(gl.TRIANGLES, 42, gl.UNSIGNED_BYTE, 0, q[5]); } gl.bindVertexArray(null); gl.disable(gl.CULL_FACE); S.nbox = n; }
   }
-  if (tw) { use(prog.town, { ...base, uTa: tw.a, uTe: tw.e, uTs: tw.n, uTd: tw.z, uTm: tw.m, uWin: tw.winter, uRes: [W, H], uSeed: (frameNo * .61803398875) % 1 }); gl.bindVertexArray(R.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  if (tw) { use(prog.town, { ...base, uTa: tw.a, uTe: tw.e, uTs: tw.n, uTd: tw.z, uTm: tw.m, uWin: tw.winter, uSnow: snOn ? snowAt(TW.o[0], TW.o[1]) : 0, uRes: [W, H], uSeed: (frameNo * .61803398875) % 1 }); gl.bindVertexArray(R.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   if (rd) S.nprop = propsDraw(base, agl, lit);
   use(rd ? prog.land1 : prog.land, { ...base, ...(rd || {}), uHead: c.az, uSpan: span, uRing: [ra, Math.log(rm / ra + 1), R.rings], uC0: LVL[0].col, uC1: LVL[1].col, uC2: LVL[2].col, uGnd: R.gnd, uOg: R.og, uTc: S.z < f[0] ? nb.lo : nb.lo * .4 * (1 - sst(12, 30, S.z)), uNl: R.nl, uOnl: R.onl, uEm: em }); gl.bindVertexArray(R.mesh); gl.drawElements(gl.TRIANGLES, R.nix, gl.UNSIGNED_INT, 0); gl.disable(gl.DEPTH_TEST);
   // clouds. On another night they are not known, so the sky is drawn without them
